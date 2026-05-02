@@ -1,0 +1,1051 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>Plate Search — Traffic Monitoring</title>
+<script src="https://unpkg.com/react@18.3.1/umd/react.development.js" integrity="sha384-hD6/rw4ppMLGNu3tX5cjIb+uRZ7UkRJ6BPkLpg4hAu/6onKUg4lLsHAs9EBPT82L" crossorigin="anonymous"></script>
+<script src="https://unpkg.com/react-dom@18.3.1/umd/react-dom.development.js" integrity="sha384-u6aeetuaXnQ38mYT8rp6sbXaQe3NL9t+IBXmnYxwkUI2Hw4bsp2Wvmx4yRQF1uAm" crossorigin="anonymous"></script>
+<script src="https://unpkg.com/@babel/standalone@7.29.0/babel.min.js" integrity="sha384-m08KidiNqLdpJqLq95G/LEi8Qvjl/xUYll3QILypMoQ65QorJ9Lvtp2RXYGBFj1y" crossorigin="anonymous"></script>
+<script src="https://unpkg.com/prop-types@15.8.1/prop-types.min.js"></script>
+<script src="https://unpkg.com/recharts@2.12.7/umd/Recharts.js"></script>
+<script src="https://cdn.tailwindcss.com"></script>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@400;600;700&display=swap" rel="stylesheet"/>
+<script>tailwind.config={darkMode:'class',theme:{extend:{fontFamily:{sans:['Inter','sans-serif'],mono:['JetBrains Mono','monospace']}}}}</script>
+<style>
+*{box-sizing:border-box}
+body{font-family:'Inter',sans-serif;margin:0;background:#060b14;color:#e2e8f0;min-height:100vh}
+
+/* Glass */
+.glass{background:rgba(15,25,45,0.75);backdrop-filter:blur(18px);border:1px solid rgba(99,130,180,0.13)}
+.glass-hi{background:rgba(20,35,65,0.85);backdrop-filter:blur(18px);border:1px solid rgba(99,130,200,0.2)}
+
+/* Search bar */
+.search-glow{box-shadow:0 0 0 1px rgba(59,130,246,0.4),0 0 40px rgba(59,130,246,0.12)}
+.search-glow:focus-within{box-shadow:0 0 0 2px rgba(59,130,246,0.7),0 0 60px rgba(59,130,246,0.2)}
+
+/* Plate SVG */
+.plate-bg{filter:drop-shadow(0 4px 12px rgba(0,0,0,0.5))}
+
+/* Speed badge */
+.spd-green{background:rgba(16,185,129,0.2);color:#34d399;border:1px solid rgba(16,185,129,0.3)}
+.spd-yellow{background:rgba(245,158,11,0.2);color:#fbbf24;border:1px solid rgba(245,158,11,0.3)}
+.spd-orange{background:rgba(249,115,22,0.2);color:#fb923c;border:1px solid rgba(249,115,22,0.3)}
+.spd-red{background:rgba(239,68,68,0.2);color:#f87171;border:1px solid rgba(239,68,68,0.3)}
+
+/* Timeline */
+.tl-line{position:absolute;left:18px;top:0;bottom:0;width:2px;background:linear-gradient(to bottom,rgba(59,130,246,0.8),rgba(139,92,246,0.4),transparent)}
+@keyframes tl-grow{from{height:0}to{height:100%}}
+.tl-dot{transition:transform .2s;cursor:pointer}
+.tl-dot:hover{transform:scale(1.3)}
+
+/* Card hover */
+.result-card{transition:transform .2s,border-color .2s,box-shadow .2s;cursor:pointer}
+.result-card:hover{transform:translateY(-2px);border-color:rgba(59,130,246,0.5) !important;box-shadow:0 8px 32px rgba(59,130,246,0.15)}
+.result-card.selected{border-color:rgba(59,130,246,0.8) !important;background:rgba(59,130,246,0.08) !important}
+
+/* Animations */
+@keyframes fadeUp{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:translateY(0)}}
+@keyframes pulse-ring{0%{box-shadow:0 0 0 0 rgba(59,130,246,0.5)}70%{box-shadow:0 0 0 10px rgba(59,130,246,0)}100%{box-shadow:0 0 0 0 rgba(59,130,246,0)}}
+@keyframes shimmer{0%{background-position:-200% 0}100%{background-position:200% 0}}
+@keyframes slideDown{from{opacity:0;transform:translateY(-8px)}to{opacity:1;transform:translateY(0)}}
+@keyframes scanLine{0%{top:0}100%{top:100%}}
+.fade-up{animation:fadeUp .4s ease-out both}
+.slide-down{animation:slideDown .2s ease-out both}
+.skeleton{background:linear-gradient(90deg,#0d1a2e 25%,#162038 50%,#0d1a2e 75%);background-size:200%;animation:shimmer 1.4s ease-in-out infinite;border-radius:8px}
+.pulse-ring{animation:pulse-ring 1.5s ease-out infinite}
+
+/* Voice button */
+.voice-active{background:rgba(239,68,68,0.25) !important;color:#ef4444 !important;animation:pulse-ring 1s ease-out infinite}
+
+/* Scrollbar */
+::-webkit-scrollbar{width:5px;height:5px}
+::-webkit-scrollbar-track{background:transparent}
+::-webkit-scrollbar-thumb{background:#1e3a5f;border-radius:99px}
+
+/* Calendar */
+.cal-day:hover{background:rgba(59,130,246,0.2)}
+.cal-day.selected{background:#3b82f6;color:white}
+.cal-day.in-range{background:rgba(59,130,246,0.15);color:#93c5fd}
+.cal-day.today{border:1px solid rgba(59,130,246,0.5)}
+
+/* Toast */
+@keyframes slideIn{from{opacity:0;transform:translateX(20px)}to{opacity:1;transform:translateX(0)}}
+.toast-in{animation:slideIn .25s ease-out}
+
+/* Scan overlay */
+.scan-overlay{position:absolute;inset:0;background:rgba(0,20,40,0.85);display:flex;align-items:center;justify-content:center;border-radius:inherit}
+.scan-beam{position:absolute;left:0;right:0;height:2px;background:linear-gradient(90deg,transparent,#3b82f6,transparent);animation:scanLine 1.5s linear infinite}
+
+/* QR */
+.qr-cell{width:6px;height:6px;border-radius:1px}
+
+/* Similar plate score bar */
+.sim-bar{transition:width .6s ease-out}
+
+/* Recharts override */
+.recharts-tooltip-wrapper{z-index:100!important}
+
+/* nav highlight */
+.nav-active{background:rgba(59,130,246,0.15);color:#60a5fa;border-color:rgba(59,130,246,0.3)!important}
+</style>
+<script type="text/babel" src="tweaks-panel.jsx"></script>
+</head>
+<body>
+<div id="root"></div>
+<script type="text/babel">
+const {useState,useEffect,useCallback,useRef,useMemo,memo} = React;
+const {LineChart,Line,XAxis,YAxis,CartesianGrid,Tooltip,ResponsiveContainer,BarChart,Bar,Cell,RadarChart,PolarGrid,PolarAngleAxis,Radar} = Recharts;
+
+// ─── Seed data ────────────────────────────────────────────────────────────────
+const VEHICLE_TYPES=['Car','Truck','Bus','Motorcycle','Van','SUV'];
+const VEHICLE_ICONS={Car:'🚗',Truck:'🚛',Bus:'🚌',Motorcycle:'🏍️',Van:'🚐',SUV:'🚙'};
+const CAMERAS=['CAM-01 Main St','CAM-02 5th Ave','CAM-03 Harbor Rd','CAM-04 Airport Blvd','CAM-05 Ring Road'];
+const PREFIXES=['34','06','35','16','41','26','01'];
+const LETTERS=['A','B','C','D','E','F','G','H','J','K','L','M','N','P','R','S','T','U','V','Y','Z'];
+const ri=a=>a[Math.floor(Math.random()*a.length)];
+const rn=(a,b)=>Math.floor(Math.random()*(b-a+1))+a;
+const rf=(a,b)=>+(Math.random()*(b-a)+a).toFixed(1);
+
+function mkPlate(p){return`${p} ${ri(LETTERS)}${ri(LETTERS)} ${String(rn(1000,9999))}`}
+
+// Generate a plate database
+function genDB(){
+  const plates=[];
+  for(let i=0;i<120;i++){
+    const prefix=ri(PREFIXES);
+    const text=mkPlate(prefix);
+    const type=ri(VEHICLE_TYPES);
+    const sightings=rn(1,15);
+    plates.push({
+      id:i+1, text, type,
+      sightings: Array.from({length:sightings},(_,j)=>{
+        const d=new Date(Date.now()-rn(0,60)*86400000-rn(0,86400)*1000);
+        return{
+          id:`${i}-${j}`,
+          ts:d,
+          speed:rf(20,145),
+          camera:ri(CAMERAS),
+          lane:rn(1,4),
+          conf:rf(0.8,0.99),
+        };
+      }).sort((a,b)=>b.ts-a.ts),
+    });
+  }
+  return plates;
+}
+
+const DB=genDB();
+
+// Recent searches pool
+const RECENT_SEARCHES_POOL=['34 AB 1234','06 KL 5678','35 MN 9012','16 PY 3456','41 TZ 7890'];
+
+function speedClass(s){
+  if(s<=50)return'spd-green';
+  if(s<=80)return'spd-yellow';
+  if(s<=120)return'spd-orange';
+  return'spd-red';
+}
+function fmtDate(d){return d.toLocaleDateString('en-US',{month:'short',day:'numeric',year:'numeric'})}
+function fmtTime(d){return d.toLocaleTimeString('en-US',{hour:'2-digit',minute:'2-digit'})}
+function fmtDT(d){return`${fmtDate(d)} ${fmtTime(d)}`}
+
+// ─── Toast ─────────────────────────────────────────────────────────────────────
+let _tid=0;const _tl=[];
+const toast={
+  success:m=>_tl.forEach(f=>f({id:++_tid,type:'s',msg:m})),
+  error:  m=>_tl.forEach(f=>f({id:++_tid,type:'e',msg:m})),
+  info:   m=>_tl.forEach(f=>f({id:++_tid,type:'i',msg:m})),
+};
+function onToast(fn){_tl.push(fn);return()=>{const i=_tl.indexOf(fn);if(i>-1)_tl.splice(i,1);}}
+function Toasts(){
+  const [ts,setTs]=useState([]);
+  useEffect(()=>onToast(t=>{setTs(p=>[...p,t]);setTimeout(()=>setTs(p=>p.filter(x=>x.id!==t.id)),3000);}), []);
+  const C={s:'bg-emerald-600',e:'bg-red-600',i:'bg-blue-600'};
+  return(<div className="fixed top-4 right-4 z-[300] flex flex-col gap-2 pointer-events-none">
+    {ts.map(t=><div key={t.id} className={`toast-in px-4 py-2.5 rounded-xl text-white text-sm font-medium shadow-2xl ${C[t.type]} pointer-events-auto`}>{t.msg}</div>)}
+  </div>);
+}
+
+// ─── Icons ─────────────────────────────────────────────────────────────────────
+const SVG_ICONS={
+  search:    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>,
+  mic:       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="23"/><line x1="8" y1="23" x2="16" y2="23"/></svg>,
+  upload:    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polyline points="16 16 12 12 8 16"/><line x1="12" y1="12" x2="12" y2="21"/><path d="M20.39 18.39A5 5 0 0 0 18 9h-1.26A8 8 0 1 0 3 16.3"/></svg>,
+  filter:    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"/></svg>,
+  x:         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>,
+  back:      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><polyline points="15 18 9 12 15 6"/></svg>,
+  clock:     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>,
+  calendar:  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>,
+  download:  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>,
+  share:     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/></svg>,
+  bell:      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>,
+  copy:      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>,
+  check:     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round"><polyline points="20 6 9 17 4 12"/></svg>,
+  qr:        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><rect x="14" y="14" width="3" height="3"/><line x1="20" y1="14" x2="20" y2="14"/><line x1="20" y1="17" x2="20" y2="17"/><line x1="17" y1="20" x2="20" y2="20"/></svg>,
+  eye:       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>,
+  chevL:     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><polyline points="15 18 9 12 15 6"/></svg>,
+  chevR:     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><polyline points="9 18 15 12 9 6"/></svg>,
+  location:  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg>,
+  car:       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M5 17H3a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v6a2 2 0 0 1-2 2h-2"/><rect x="7" y="13" width="10" height="8" rx="1"/><polyline points="7 7 9 3 15 3 17 7"/><circle cx="9" cy="17" r="1"/><circle cx="15" cy="17" r="1"/></svg>,
+  alert:     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><circle cx="12" cy="16" r="1" fill="currentColor"/></svg>,
+};
+function Ic({n,size=16,cls=''}){return <span className={`inline-flex items-center justify-center flex-shrink-0 ${cls}`} style={{width:size,height:size}}>{SVG_ICONS[n]}</span>;}
+
+// ─── Plate SVG ─────────────────────────────────────────────────────────────────
+function PlateSVG({text,width=160,highlight=false}){
+  const h=Math.round(width*0.38);
+  return(
+    <svg viewBox={`0 0 160 60`} width={width} height={h} className="plate-bg">
+      <rect x="1" y="1" width="158" height="58" rx="7" fill={highlight?"#1e3a8a":"#f1f5f9"} stroke={highlight?"#3b82f6":"#94a3b8"} strokeWidth="2"/>
+      <rect x="4" y="4" width="152" height="52" rx="5" fill={highlight?"#1d4ed8":"white"} stroke={highlight?"#60a5fa":"#cbd5e1"} strokeWidth="1"/>
+      <circle cx="13" cy="30" r="4" fill={highlight?"#60a5fa":"#3b82f6"}/>
+      <circle cx="147" cy="30" r="4" fill={highlight?"#60a5fa":"#3b82f6"}/>
+      <text x="80" y="39" textAnchor="middle" fill={highlight?"#dbeafe":"#1e293b"}
+        fontSize="21" fontWeight="800" fontFamily="JetBrains Mono,monospace"
+        letterSpacing="2">{text}</text>
+    </svg>
+  );
+}
+
+// ─── QR Code generator (simple matrix) ────────────────────────────────────────
+function QRCode({data,size=160}){
+  // Deterministic pattern seeded on data string — visual only
+  const seed=data.split('').reduce((a,c)=>a+c.charCodeAt(0),0);
+  const N=21;
+  const cells=useMemo(()=>{
+    const g=[];
+    for(let r=0;r<N;r++){g[r]=[];for(let c=0;c<N;c++){
+      // finder patterns
+      const inFinder=(rr,cc,pr,pc)=>(rr>=pr&&rr<=pr+6&&cc>=pc&&cc<=pc+6);
+      if(inFinder(r,c,0,0)||inFinder(r,c,0,N-7)||inFinder(r,c,N-7,0)){g[r][c]=1;continue;}
+      // deterministic fill from seed
+      g[r][c]=((seed*31+r*17+c*13)%7<3)?1:0;
+    }}
+    return g;
+  },[data]);
+  const cell=Math.floor(size/N);
+  return(
+    <svg width={size} height={size} viewBox={`0 0 ${N*cell} ${N*cell}`}>
+      <rect width={N*cell} height={N*cell} fill="white" rx="4"/>
+      {cells.map((row,r)=>row.map((v,c)=>v?(
+        <rect key={`${r}-${c}`} x={c*cell} y={r*cell} width={cell} height={cell} fill="#1e293b"/>
+      ):null))}
+    </svg>
+  );
+}
+
+// ─── Calendar ─────────────────────────────────────────────────────────────────
+function MiniCalendar({value,onChange,onClose}){
+  const today=new Date();
+  const [month,setMonth]=useState(new Date(today.getFullYear(),today.getMonth(),1));
+  const days=['Su','Mo','Tu','We','Th','Fr','Sa'];
+  const firstDay=month.getDay();
+  const daysInMonth=new Date(month.getFullYear(),month.getMonth()+1,0).getDate();
+  const cells=Array.from({length:firstDay},()=>null).concat(
+    Array.from({length:daysInMonth},(_,i)=>new Date(month.getFullYear(),month.getMonth(),i+1))
+  );
+  function isSel(d){return d&&value&&d.toDateString()===value.toDateString();}
+  function isToday(d){return d&&d.toDateString()===today.toDateString();}
+  return(
+    <div className="glass-hi rounded-2xl p-4 w-64 slide-down shadow-2xl">
+      <div className="flex items-center justify-between mb-3">
+        <button onClick={()=>setMonth(new Date(month.getFullYear(),month.getMonth()-1,1))} className="p-1 rounded hover:bg-white/10 text-slate-400"><Ic n="chevL" size={14}/></button>
+        <span className="text-sm font-semibold text-slate-200">{month.toLocaleDateString('en-US',{month:'long',year:'numeric'})}</span>
+        <button onClick={()=>setMonth(new Date(month.getFullYear(),month.getMonth()+1,1))} className="p-1 rounded hover:bg-white/10 text-slate-400"><Ic n="chevR" size={14}/></button>
+      </div>
+      <div className="grid grid-cols-7 gap-0.5 mb-1">
+        {days.map(d=><div key={d} className="text-center text-[10px] font-semibold text-slate-600 py-1">{d}</div>)}
+      </div>
+      <div className="grid grid-cols-7 gap-0.5">
+        {cells.map((d,i)=>(
+          <button key={i} disabled={!d}
+            onClick={()=>{if(d){onChange(d);onClose();}}}
+            className={`cal-day h-7 w-full rounded text-xs transition-colors
+              ${!d?'':'cursor-pointer'}
+              ${isSel(d)?'selected':''}
+              ${isToday(d)&&!isSel(d)?'today text-blue-400':''}
+              ${!isSel(d)&&!isToday(d)&&d?'text-slate-300':''}`}>
+            {d?d.getDate():''}
+          </button>
+        ))}
+      </div>
+      <button onClick={()=>onChange(null)} className="mt-3 w-full text-xs text-slate-500 hover:text-slate-300 transition-colors">Clear</button>
+    </div>
+  );
+}
+
+// ─── Search Bar ────────────────────────────────────────────────────────────────
+function SearchBar({onSearch,recentSearches,onAddRecent}){
+  const [q,setQ]=useState('');
+  const [focused,setFocused]=useState(false);
+  const [listening,setListening]=useState(false);
+  const [scanning,setScanning]=useState(false);
+  const [showDropdown,setShowDropdown]=useState(false);
+  const inputRef=useRef();
+  const fileRef=useRef();
+
+  const suggestions=useMemo(()=>{
+    if(!q||q.length<2)return[];
+    return DB.map(p=>p.text).filter(t=>t.replace(/\s/g,'').toLowerCase().includes(q.replace(/\s/g,'').toLowerCase())).slice(0,6);
+  },[q]);
+
+  const showDrop=showDropdown&&focused&&(suggestions.length>0||recentSearches.length>0);
+
+  function submit(v){
+    const val=v||q;
+    if(!val.trim())return;
+    onAddRecent(val.trim());
+    onSearch(val.trim());
+    setShowDropdown(false);
+    setFocused(false);
+    inputRef.current?.blur();
+  }
+
+  function startVoice(){
+    const SpeechRec=window.SpeechRecognition||window.webkitSpeechRecognition;
+    if(!SpeechRec){toast.error('Voice input not supported in this browser');return;}
+    const rec=new SpeechRec();
+    rec.lang='en-US';rec.interimResults=false;
+    rec.onstart=()=>setListening(true);
+    rec.onend=()=>setListening(false);
+    rec.onresult=e=>{const t=e.results[0][0].transcript;setQ(t);submit(t);};
+    rec.onerror=()=>{setListening(false);toast.error('Voice recognition failed');};
+    rec.start();
+  }
+
+  function handleScan(e){
+    const file=e.target.files[0];if(!file)return;
+    setScanning(true);
+    setTimeout(()=>{
+      setScanning(false);
+      const fake=DB[Math.floor(Math.random()*DB.length)].text;
+      setQ(fake);toast.success(`Plate detected: ${fake}`);
+      submit(fake);
+    },2000);
+  }
+
+  return(
+    <div className="relative w-full max-w-3xl mx-auto">
+      <div className={`search-glow flex items-center gap-0 rounded-2xl overflow-hidden transition-all ${focused?'ring-2 ring-blue-500/50':''}`}
+        style={{background:'rgba(10,20,40,0.9)',border:'1px solid rgba(59,130,246,0.3)'}}>
+
+        <div className="flex items-center gap-3 flex-1 px-5 py-4 relative">
+          <Ic n="search" size={20} cls="text-blue-400 flex-shrink-0"/>
+          {scanning&&(
+            <div className="absolute inset-0 flex items-center justify-center bg-slate-900/80 rounded-2xl z-10">
+              <div className="flex items-center gap-2 text-blue-400 text-sm">
+                <svg className="animate-spin w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3"><path d="M21 12a9 9 0 1 1-6.219-8.56"/></svg>
+                Scanning plate…
+              </div>
+            </div>
+          )}
+          <input ref={inputRef} type="text"
+            value={q}
+            placeholder="Search license plate… e.g. 34 AB 1234"
+            className="flex-1 bg-transparent outline-none text-white text-lg placeholder-slate-600 font-mono"
+            onChange={e=>{setQ(e.target.value);setShowDropdown(true);}}
+            onFocus={()=>{setFocused(true);setShowDropdown(true);}}
+            onBlur={()=>setTimeout(()=>{setFocused(false);setShowDropdown(false);},150)}
+            onKeyDown={e=>{if(e.key==='Enter')submit();if(e.key==='Escape'){setQ('');setShowDropdown(false);}}}
+          />
+          {q&&<button onClick={()=>{setQ('');setShowDropdown(false);}} className="text-slate-500 hover:text-slate-300 transition-colors"><Ic n="x" size={16}/></button>}
+        </div>
+
+        <div className="flex items-center gap-1 pr-3">
+          <button onClick={startVoice} title="Voice input"
+            className={`p-2.5 rounded-xl transition-all ${listening?'voice-active':'text-slate-500 hover:text-slate-300 hover:bg-white/5'}`}>
+            <Ic n="mic" size={18}/>
+          </button>
+          <button onClick={()=>fileRef.current.click()} title="Scan plate from image"
+            className="p-2.5 rounded-xl text-slate-500 hover:text-slate-300 hover:bg-white/5 transition-all">
+            <Ic n="upload" size={18}/>
+          </button>
+          <button onClick={()=>submit()}
+            className="ml-1 px-5 py-2.5 rounded-xl font-semibold text-sm text-white transition-all"
+            style={{background:'linear-gradient(135deg,#2563eb,#7c3aed)'}}>
+            Search
+          </button>
+        </div>
+      </div>
+      <input ref={fileRef} type="file" accept="image/*" className="hidden" onChange={handleScan}/>
+
+      {/* Dropdown */}
+      {showDrop&&(
+        <div className="absolute top-full mt-2 left-0 right-0 glass-hi rounded-2xl shadow-2xl z-50 overflow-hidden slide-down">
+          {q.length>=2&&suggestions.length>0&&(
+            <div className="p-2">
+              <div className="text-[10px] uppercase tracking-wider text-slate-600 px-3 py-1">Suggestions</div>
+              {suggestions.map(s=>(
+                <button key={s} onMouseDown={()=>{setQ(s);submit(s);}}
+                  className="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl hover:bg-white/5 text-left transition-colors">
+                  <Ic n="search" size={13} cls="text-blue-500 flex-shrink-0"/>
+                  <span className="font-mono text-sm text-slate-200">{s}</span>
+                </button>
+              ))}
+            </div>
+          )}
+          {recentSearches.length>0&&(
+            <div className="p-2 border-t border-white/5">
+              <div className="text-[10px] uppercase tracking-wider text-slate-600 px-3 py-1">Recent</div>
+              {recentSearches.slice(0,5).map(s=>(
+                <button key={s} onMouseDown={()=>{setQ(s);submit(s);}}
+                  className="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl hover:bg-white/5 text-left transition-colors">
+                  <Ic n="clock" size={13} cls="text-slate-600 flex-shrink-0"/>
+                  <span className="font-mono text-sm text-slate-400">{s}</span>
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ─── Filters Bar ───────────────────────────────────────────────────────────────
+function FiltersBar({filters,onChange}){
+  const [showCal,setShowCal]=useState(null); // 'from'|'to'|null
+  const [expanded,setExpanded]=useState(false);
+
+  return(
+    <div className="glass rounded-2xl p-4 mt-4 fade-up">
+      <div className="flex items-center justify-between mb-3">
+        <div className="flex items-center gap-2">
+          <Ic n="filter" size={14} cls="text-blue-400"/>
+          <span className="text-xs font-semibold text-slate-300 uppercase tracking-wider">Filters</span>
+          {Object.values(filters).some(v=>v&&v!==0&&v!==150&&v!=='all'&&v!==null)&&(
+            <span className="px-1.5 py-0.5 rounded-full bg-blue-500 text-white text-[10px] font-bold">Active</span>
+          )}
+        </div>
+        <button onClick={()=>setExpanded(v=>!v)} className="text-xs text-slate-500 hover:text-slate-300 transition-colors">
+          {expanded?'Less':'More'} filters
+        </button>
+      </div>
+
+      <div className="flex flex-wrap gap-3 items-end">
+        {/* Date from */}
+        <div className="relative">
+          <div className="text-[10px] text-slate-600 mb-1">From</div>
+          <button onClick={()=>setShowCal(showCal==='from'?null:'from')}
+            className="flex items-center gap-2 px-3 py-2 rounded-xl bg-white/5 border border-white/10 hover:border-blue-500/40 text-xs text-slate-300 transition-colors min-w-28">
+            <Ic n="calendar" size={12} cls="text-blue-400"/>
+            {filters.dateFrom?fmtDate(filters.dateFrom):'Any date'}
+          </button>
+          {showCal==='from'&&(
+            <div className="absolute top-full mt-2 z-50">
+              <MiniCalendar value={filters.dateFrom} onChange={d=>onChange('dateFrom',d)} onClose={()=>setShowCal(null)}/>
+            </div>
+          )}
+        </div>
+
+        {/* Date to */}
+        <div className="relative">
+          <div className="text-[10px] text-slate-600 mb-1">To</div>
+          <button onClick={()=>setShowCal(showCal==='to'?null:'to')}
+            className="flex items-center gap-2 px-3 py-2 rounded-xl bg-white/5 border border-white/10 hover:border-blue-500/40 text-xs text-slate-300 transition-colors min-w-28">
+            <Ic n="calendar" size={12} cls="text-blue-400"/>
+            {filters.dateTo?fmtDate(filters.dateTo):'Any date'}
+          </button>
+          {showCal==='to'&&(
+            <div className="absolute top-full mt-2 z-50">
+              <MiniCalendar value={filters.dateTo} onChange={d=>onChange('dateTo',d)} onClose={()=>setShowCal(null)}/>
+            </div>
+          )}
+        </div>
+
+        {/* Vehicle type */}
+        <div>
+          <div className="text-[10px] text-slate-600 mb-1">Vehicle</div>
+          <select value={filters.vehicleType} onChange={e=>onChange('vehicleType',e.target.value)}
+            className="bg-white/5 border border-white/10 rounded-xl px-3 py-2 text-xs text-slate-300 outline-none cursor-pointer hover:border-blue-500/40 transition-colors">
+            <option value="all">All types</option>
+            {VEHICLE_TYPES.map(t=><option key={t} value={t}>{t}</option>)}
+          </select>
+        </div>
+
+        {/* Location */}
+        <div>
+          <div className="text-[10px] text-slate-600 mb-1">Location</div>
+          <select value={filters.camera} onChange={e=>onChange('camera',e.target.value)}
+            className="bg-white/5 border border-white/10 rounded-xl px-3 py-2 text-xs text-slate-300 outline-none cursor-pointer hover:border-blue-500/40 transition-colors">
+            <option value="all">All cameras</option>
+            {CAMERAS.map(c=><option key={c} value={c}>{c}</option>)}
+          </select>
+        </div>
+
+        {expanded&&(
+          <>
+            {/* Speed range */}
+            <div>
+              <div className="text-[10px] text-slate-600 mb-1">Min speed (km/h)</div>
+              <div className="flex items-center gap-2">
+                <input type="range" min="0" max="150" value={filters.speedMin} onChange={e=>onChange('speedMin',+e.target.value)}
+                  className="w-24 accent-blue-500"/>
+                <span className="text-xs text-slate-400 w-8">{filters.speedMin}</span>
+              </div>
+            </div>
+            <div>
+              <div className="text-[10px] text-slate-600 mb-1">Max speed (km/h)</div>
+              <div className="flex items-center gap-2">
+                <input type="range" min="0" max="200" value={filters.speedMax} onChange={e=>onChange('speedMax',+e.target.value)}
+                  className="w-24 accent-blue-500"/>
+                <span className="text-xs text-slate-400 w-8">{filters.speedMax}</span>
+              </div>
+            </div>
+          </>
+        )}
+
+        <button onClick={()=>onChange('reset')} className="ml-auto text-xs text-slate-600 hover:text-slate-400 transition-colors self-end pb-2">
+          Clear all
+        </button>
+      </div>
+    </div>
+  );
+}
+
+// ─── Result Card ───────────────────────────────────────────────────────────────
+function ResultCard({plate,selected,onSelect,onClick}){
+  const latest=plate.sightings[0];
+  return(
+    <div onClick={onClick}
+      className={`result-card glass rounded-2xl p-4 relative ${selected?'selected':''}`}
+      style={{border:'1px solid rgba(99,130,180,0.15)'}}>
+      <div className="absolute top-3 right-3">
+        <button onClick={e=>{e.stopPropagation();onSelect();}}
+          className={`w-5 h-5 rounded flex items-center justify-center border transition-colors ${selected?'bg-blue-500 border-blue-500 text-white':'border-slate-600 hover:border-blue-400'}`}>
+          {selected&&<Ic n="check" size={10}/>}
+        </button>
+      </div>
+
+      <div className="mb-3">
+        <PlateSVG text={plate.text} width={140}/>
+      </div>
+
+      <div className="flex items-center gap-1.5 mb-2">
+        <span className="text-lg">{VEHICLE_ICONS[plate.type]}</span>
+        <span className="text-xs font-medium text-slate-400">{plate.type}</span>
+      </div>
+
+      <div className="space-y-1.5">
+        <div className="flex items-center gap-1.5 text-xs text-slate-500">
+          <Ic n="clock" size={11} cls="text-slate-600"/>
+          {fmtDT(latest.ts)}
+        </div>
+        <div className="flex items-center gap-1.5 text-xs text-slate-500">
+          <Ic n="location" size={11} cls="text-slate-600"/>
+          <span className="truncate">{latest.camera}</span>
+        </div>
+        <div className="flex items-center justify-between mt-2">
+          <span className={`px-2 py-0.5 rounded-lg text-xs font-semibold ${speedClass(latest.speed)}`}>{latest.speed} km/h</span>
+          <span className="text-[10px] text-slate-600">{plate.sightings.length} sighting{plate.sightings.length!==1?'s':''}</span>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// ─── Timeline ─────────────────────────────────────────────────────────────────
+function PlateTimeline({plate}){
+  return(
+    <div className="glass rounded-2xl p-5 h-full">
+      <h3 className="text-sm font-semibold text-slate-300 mb-4 flex items-center gap-2">
+        <Ic n="clock" size={16} cls="text-blue-400"/>
+        Sighting History
+        <span className="ml-auto px-2 py-0.5 rounded-full bg-blue-500/20 text-blue-400 text-xs font-bold">{plate.sightings.length}</span>
+      </h3>
+      <div className="relative overflow-y-auto" style={{maxHeight:380}}>
+        <div className="tl-line"/>
+        <div className="space-y-0 pl-10">
+          {plate.sightings.map((s,i)=>(
+            <div key={s.id} className="relative pb-5 group">
+              {/* Dot */}
+              <div className="tl-dot absolute -left-10 w-5 h-5 rounded-full border-2 flex items-center justify-center"
+                style={{
+                  background: s.speed>100?'rgba(239,68,68,0.2)':s.speed>80?'rgba(249,115,22,0.2)':'rgba(59,130,246,0.2)',
+                  borderColor: s.speed>100?'#ef4444':s.speed>80?'#f97316':'#3b82f6'
+                }}>
+                <span className="w-1.5 h-1.5 rounded-full"
+                  style={{background:s.speed>100?'#ef4444':s.speed>80?'#f97316':'#3b82f6'}}/>
+              </div>
+              <div className="glass-hi rounded-xl p-3 group-hover:border-blue-500/30 transition-colors" style={{border:'1px solid transparent'}}>
+                <div className="flex items-start justify-between gap-2">
+                  <div>
+                    <div className="text-xs font-semibold text-slate-200">{fmtDate(s.ts)}</div>
+                    <div className="text-[11px] text-slate-500">{fmtTime(s.ts)}</div>
+                  </div>
+                  <span className={`px-2 py-0.5 rounded-lg text-xs font-semibold flex-shrink-0 ${speedClass(s.speed)}`}>{s.speed} km/h</span>
+                </div>
+                <div className="flex items-center gap-1.5 mt-1.5 text-[11px] text-slate-500">
+                  <Ic n="location" size={10} cls="text-slate-600"/>
+                  {s.camera} · Lane {s.lane}
+                </div>
+                <div className="mt-1.5 text-[10px] text-slate-700">Conf: {(s.conf*100).toFixed(0)}%</div>
+              </div>
+            </div>
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// ─── Plate Analytics ──────────────────────────────────────────────────────────
+function PlateAnalytics({plate}){
+  const speedData=useMemo(()=>plate.sightings.map((s,i)=>({
+    t:i+1, speed:s.speed, ts:fmtDate(s.ts)
+  })),[plate]);
+
+  const hourDist=useMemo(()=>{
+    const h=Array(24).fill(0);
+    plate.sightings.forEach(s=>h[s.ts.getHours()]++);
+    return Array.from({length:24},(_,i)=>({hour:String(i).padStart(2,'0'),count:h[i]}));
+  },[plate]);
+
+  const camDist=useMemo(()=>{
+    const c={};
+    plate.sightings.forEach(s=>c[s.camera]=(c[s.camera]||0)+1);
+    return Object.entries(c).map(([name,count])=>({name:name.split(' ').slice(-2).join(' '),count})).sort((a,b)=>b.count-a.count);
+  },[plate]);
+
+  const avgSpeed=(plate.sightings.reduce((s,x)=>s+x.speed,0)/plate.sightings.length).toFixed(1);
+  const maxSpeed=Math.max(...plate.sightings.map(s=>s.speed)).toFixed(1);
+
+  return(
+    <div className="glass rounded-2xl p-5">
+      <h3 className="text-sm font-semibold text-slate-300 mb-4 flex items-center gap-2">
+        <Ic n="eye" size={16} cls="text-blue-400"/>
+        Analytics for <span className="font-mono text-blue-400 ml-1">{plate.text}</span>
+      </h3>
+
+      {/* Quick stats */}
+      <div className="grid grid-cols-4 gap-3 mb-5">
+        {[
+          {label:'Total Sightings',val:plate.sightings.length,color:'#3b82f6'},
+          {label:'Avg Speed',val:`${avgSpeed} km/h`,color:'#10b981'},
+          {label:'Max Speed',val:`${maxSpeed} km/h`,color:+maxSpeed>100?'#ef4444':'#f59e0b'},
+          {label:'Unique Cameras',val:Object.keys(plate.sightings.reduce((c,s)=>(c[s.camera]=1,c),{})).length,color:'#8b5cf6'},
+        ].map(s=>(
+          <div key={s.label} className="glass-hi rounded-xl p-3">
+            <div className="text-[10px] text-slate-500 mb-1">{s.label}</div>
+            <div className="text-lg font-bold" style={{color:s.color}}>{s.val}</div>
+          </div>
+        ))}
+      </div>
+
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
+        {/* Speed over time */}
+        <div>
+          <div className="text-xs text-slate-500 mb-2">Speed per Sighting</div>
+          <ResponsiveContainer width="100%" height={140}>
+            <LineChart data={speedData} margin={{top:5,right:10,bottom:5,left:-25}}>
+              <CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.04)"/>
+              <XAxis dataKey="t" tick={{fill:'#475569',fontSize:9}} axisLine={false} tickLine={false}/>
+              <YAxis tick={{fill:'#475569',fontSize:9}} axisLine={false} tickLine={false} domain={[0,160]}/>
+              <Tooltip contentStyle={{background:'#0f172a',border:'1px solid #1e3a5f',borderRadius:8,fontSize:11}}
+                labelFormatter={v=>`Sighting ${v}`} formatter={v=>[`${v} km/h`,'Speed']}/>
+              <ReferenceLine y={100} stroke="rgba(239,68,68,0.4)" strokeDasharray="4 4" label={{value:'100',fill:'#ef4444',fontSize:9}}/>
+              <Line type="monotone" dataKey="speed" stroke="#3b82f6" strokeWidth={2} dot={{r:2,fill:'#3b82f6'}} activeDot={{r:4}}/>
+            </LineChart>
+          </ResponsiveContainer>
+        </div>
+
+        {/* Hour distribution */}
+        <div>
+          <div className="text-xs text-slate-500 mb-2">Time of Day Distribution</div>
+          <ResponsiveContainer width="100%" height={140}>
+            <BarChart data={hourDist.filter((_,i)=>i%2===0)} margin={{top:5,right:5,bottom:5,left:-25}}>
+              <CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.04)"/>
+              <XAxis dataKey="hour" tick={{fill:'#475569',fontSize:8}} axisLine={false} tickLine={false}/>
+              <YAxis tick={{fill:'#475569',fontSize:9}} axisLine={false} tickLine={false}/>
+              <Tooltip contentStyle={{background:'#0f172a',border:'1px solid #1e3a5f',borderRadius:8,fontSize:11}}/>
+              <Bar dataKey="count" fill="#3b82f6" radius={[3,3,0,0]}>
+                {hourDist.filter((_,i)=>i%2===0).map((e,i)=>(
+                  <Cell key={i} fill={e.hour>='18'||e.hour<='06'?'#8b5cf6':'#3b82f6'}/>
+                ))}
+              </Bar>
+            </BarChart>
+          </ResponsiveContainer>
+        </div>
+
+        {/* Camera distribution */}
+        <div className="lg:col-span-2">
+          <div className="text-xs text-slate-500 mb-2">Camera Distribution</div>
+          <div className="space-y-2">
+            {camDist.map(c=>(
+              <div key={c.name} className="flex items-center gap-3">
+                <div className="text-xs text-slate-400 w-28 truncate flex-shrink-0">{c.name}</div>
+                <div className="flex-1 h-2 bg-white/5 rounded-full overflow-hidden">
+                  <div className="sim-bar h-full rounded-full bg-gradient-to-r from-blue-600 to-violet-600"
+                    style={{width:`${(c.count/plate.sightings.length*100)}%`}}/>
+                </div>
+                <div className="text-xs text-slate-500 w-8 text-right">{c.count}</div>
+              </div>
+            ))}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// ─── Similar Plates ────────────────────────────────────────────────────────────
+function SimilarPlates({plate,onSelect}){
+  const similar=useMemo(()=>{
+    // find plates with similar text (same prefix or similar letter combo)
+    const src=plate.text.replace(/\s/g,'');
+    return DB.filter(p=>p.id!==plate.id)
+      .map(p=>{
+        const tgt=p.text.replace(/\s/g,'');
+        let score=0;
+        for(let i=0;i<Math.min(src.length,tgt.length);i++) if(src[i]===tgt[i])score++;
+        return{...p,score:score/Math.max(src.length,tgt.length)};
+      })
+      .filter(p=>p.score>0.3)
+      .sort((a,b)=>b.score-a.score)
+      .slice(0,8);
+  },[plate]);
+
+  return(
+    <div className="glass rounded-2xl p-5 mt-5">
+      <h3 className="text-sm font-semibold text-slate-300 mb-4 flex items-center gap-2">
+        <Ic n="search" size={16} cls="text-violet-400"/>
+        Similar Plates
+        <span className="text-xs text-slate-600 ml-1">(partial matches)</span>
+      </h3>
+      {similar.length===0?(
+        <p className="text-sm text-slate-600 text-center py-4">No similar plates found</p>
+      ):(
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+          {similar.map(p=>(
+            <button key={p.id} onClick={()=>onSelect(p)}
+              className="glass-hi rounded-xl p-3 text-left hover:border-violet-500/40 transition-all group"
+              style={{border:'1px solid rgba(99,130,180,0.1)'}}>
+              <PlateSVG text={p.text} width={120}/>
+              <div className="mt-2 flex items-center justify-between">
+                <span className="text-[10px] text-slate-500">{p.type}</span>
+                <span className="text-[10px] font-semibold text-violet-400">{(p.score*100).toFixed(0)}%</span>
+              </div>
+              <div className="mt-1 h-1 bg-white/5 rounded-full overflow-hidden">
+                <div className="sim-bar h-full rounded-full bg-violet-500" style={{width:`${p.score*100}%`}}/>
+              </div>
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ─── QR Modal ─────────────────────────────────────────────────────────────────
+function QRModal({plate,onClose}){
+  return(
+    <div className="fixed inset-0 z-[200] flex items-center justify-center bg-black/70 backdrop-blur-sm">
+      <div className="glass-hi rounded-2xl p-6 w-72 text-center shadow-2xl" style={{border:'1px solid rgba(59,130,246,0.3)'}}>
+        <div className="flex items-center justify-between mb-4">
+          <span className="text-sm font-semibold text-slate-300">Share Search</span>
+          <button onClick={onClose} className="text-slate-500 hover:text-slate-300"><Ic n="x" size={16}/></button>
+        </div>
+        <div className="flex justify-center mb-3">
+          <QRCode data={plate.text} size={140}/>
+        </div>
+        <div className="font-mono text-sm font-bold text-blue-400 mb-2">{plate.text}</div>
+        <p className="text-xs text-slate-600 mb-4">Scan to view this plate's search results</p>
+        <button onClick={()=>{navigator.clipboard?.writeText(`${location.origin}?plate=${encodeURIComponent(plate.text)}`);toast.success('Link copied!');}}
+          className="w-full py-2.5 rounded-xl bg-blue-500/20 text-blue-400 text-sm font-medium hover:bg-blue-500/30 transition-colors flex items-center justify-center gap-2">
+          <Ic n="copy" size={14}/> Copy link
+        </button>
+      </div>
+    </div>
+  );
+}
+
+// ─── Plate Detail Panel ───────────────────────────────────────────────────────
+function PlateDetailPanel({plate,onClose,onSelectSimilar}){
+  const [tab,setTab]=useState('timeline');
+  const [showQR,setShowQR]=useState(false);
+  const TABS=[{id:'timeline',label:'Timeline'},{id:'analytics',label:'Analytics'},{id:'similar',label:'Similar'}];
+
+  return(
+    <div className="fade-up">
+      {showQR&&<QRModal plate={plate} onClose={()=>setShowQR(false)}/>}
+
+      {/* Panel header */}
+      <div className="glass rounded-2xl p-5 mb-4">
+        <div className="flex items-start justify-between gap-4">
+          <div className="flex items-center gap-4">
+            <PlateSVG text={plate.text} width={180}/>
+            <div>
+              <div className="flex items-center gap-2 mb-1">
+                <span className="text-xl">{VEHICLE_ICONS[plate.type]}</span>
+                <span className="font-semibold text-slate-200">{plate.type}</span>
+              </div>
+              <div className="text-xs text-slate-500 mb-2">
+                {plate.sightings.length} sightings · last seen {fmtDate(plate.sightings[0].ts)}
+              </div>
+              <div className="flex flex-wrap gap-2">
+                <button onClick={()=>toast.success('Alert saved for '+plate.text)}
+                  className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs bg-amber-500/15 text-amber-400 hover:bg-amber-500/25 transition-colors">
+                  <Ic n="bell" size={12}/> Save Alert
+                </button>
+                <button onClick={()=>setShowQR(true)}
+                  className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs bg-violet-500/15 text-violet-400 hover:bg-violet-500/25 transition-colors">
+                  <Ic n="qr" size={12}/> QR / Share
+                </button>
+                <button onClick={()=>{
+                  const csv=['Date,Time,Camera,Speed,Lane'];
+                  plate.sightings.forEach(s=>csv.push(`${fmtDate(s.ts)},${fmtTime(s.ts)},${s.camera},${s.speed},${s.lane}`));
+                  const a=document.createElement('a');
+                  a.href='data:text/csv;charset=utf-8,'+encodeURIComponent(csv.join('\n'));
+                  a.download=`${plate.text.replace(/\s/g,'_')}_history.csv`;a.click();
+                  toast.success('Exported '+plate.text);
+                }}
+                  className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs bg-emerald-500/15 text-emerald-400 hover:bg-emerald-500/25 transition-colors">
+                  <Ic n="download" size={12}/> Export CSV
+                </button>
+              </div>
+            </div>
+          </div>
+          <button onClick={onClose} className="text-slate-600 hover:text-slate-300 transition-colors">
+            <Ic n="x" size={18}/>
+          </button>
+        </div>
+      </div>
+
+      {/* Tabs */}
+      <div className="flex gap-1 mb-4 p-1 rounded-xl w-fit" style={{background:'rgba(15,25,45,0.7)',border:'1px solid rgba(99,130,180,0.1)'}}>
+        {TABS.map(t=>(
+          <button key={t.id} onClick={()=>setTab(t.id)}
+            className={`px-4 py-1.5 rounded-lg text-sm font-medium transition-all ${tab===t.id?'bg-blue-600 text-white shadow':'text-slate-500 hover:text-slate-300'}`}>
+            {t.label}
+          </button>
+        ))}
+      </div>
+
+      {tab==='timeline' && <PlateTimeline plate={plate}/>}
+      {tab==='analytics' && <PlateAnalytics plate={plate}/>}
+      {tab==='similar' && <SimilarPlates plate={plate} onSelect={onSelectSimilar}/>}
+    </div>
+  );
+}
+
+// ─── Empty State ───────────────────────────────────────────────────────────────
+function EmptyState({onSearch}){
+  const suggestedPlates=DB.slice(0,6).map(p=>p.text);
+  return(
+    <div className="flex flex-col items-center justify-center py-20 fade-up">
+      <div className="mb-6">
+        <PlateSVG text="?? XX 0000" width={200}/>
+      </div>
+      <h2 className="text-xl font-bold text-slate-300 mb-2">Search for a license plate</h2>
+      <p className="text-sm text-slate-600 mb-8 text-center max-w-sm">Enter a license plate number to see detection history, analytics, and sightings across all cameras.</p>
+      <div className="flex flex-wrap gap-2 justify-center">
+        {suggestedPlates.map(p=>(
+          <button key={p} onClick={()=>onSearch(p)}
+            className="glass px-3 py-1.5 rounded-xl text-xs font-mono text-slate-400 hover:text-white hover:border-blue-500/40 transition-all"
+            style={{border:'1px solid rgba(99,130,180,0.15)'}}>
+            {p}
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+// ─── Main App ─────────────────────────────────────────────────────────────────
+function App(){
+  const TWEAK_DEFAULTS=/*EDITMODE-BEGIN*/{"accentColor":"#3b82f6","cardColumns":3,"showFilters":true}/*EDITMODE-END*/;
+  const [tweaks,setTweak]=window.useTweaks(TWEAK_DEFAULTS);
+  const {TweaksPanel,TweakSection,TweakToggle,TweakColor,TweakSlider}=window;
+
+  const [query,setQuery]=useState('');
+  const [results,setResults]=useState([]);
+  const [selected,setSelected]=useState(new Set());
+  const [activePlate,setActivePlate]=useState(null);
+  const [loading,setLoading]=useState(false);
+  const [recentSearches,setRecentSearches]=useState(RECENT_SEARCHES_POOL.slice(0,3));
+  const [filters,setFilters]=useState({dateFrom:null,dateTo:null,vehicleType:'all',camera:'all',speedMin:0,speedMax:200});
+  const [searched,setSearched]=useState(false);
+  const [bulkAction,setBulkAction]=useState(false);
+
+  function addRecent(q){setRecentSearches(p=>[q,...p.filter(x=>x!==q)].slice(0,8));}
+
+  function handleFilterChange(key,val){
+    if(key==='reset'){setFilters({dateFrom:null,dateTo:null,vehicleType:'all',camera:'all',speedMin:0,speedMax:200});return;}
+    setFilters(f=>({...f,[key]:val}));
+  }
+
+  function doSearch(q){
+    setQuery(q);
+    setSearched(true);
+    setLoading(true);
+    setActivePlate(null);
+    setSelected(new Set());
+    setTimeout(()=>{
+      const norm=q.replace(/\s/g,'').toLowerCase();
+      let r=DB.filter(p=>{
+        const pt=p.text.replace(/\s/g,'').toLowerCase();
+        return pt.includes(norm)||norm.includes(pt.slice(0,3));
+      });
+      // apply filters
+      if(filters.vehicleType!=='all') r=r.filter(p=>p.type===filters.vehicleType);
+      if(filters.camera!=='all') r=r.filter(p=>p.sightings.some(s=>s.camera===filters.camera));
+      if(filters.dateFrom) r=r.filter(p=>p.sightings.some(s=>s.ts>=filters.dateFrom));
+      if(filters.dateTo) r=r.filter(p=>p.sightings.some(s=>s.ts<=filters.dateTo));
+      r=r.filter(p=>p.sightings.some(s=>s.speed>=filters.speedMin&&s.speed<=filters.speedMax));
+      setResults(r);
+      setLoading(false);
+      if(r.length===0) toast.info(`No plates found for "${q}"`);
+      else toast.success(`Found ${r.length} plate${r.length!==1?'s':''}`);
+    },600);
+  }
+
+  function toggleSelect(id){
+    setSelected(s=>{const n=new Set(s);n.has(id)?n.delete(id):n.add(id);return n;});
+  }
+  function selectAll(){setSelected(new Set(results.map(r=>r.id)));}
+  function clearSel(){setSelected(new Set());}
+
+  function exportSelected(){
+    const sel=results.filter(r=>selected.has(r.id));
+    const csv=['Plate,Type,Sightings,Last Seen,Last Camera,Last Speed'];
+    sel.forEach(p=>{const s=p.sightings[0];csv.push(`${p.text},${p.type},${p.sightings.length},${fmtDate(s.ts)},${s.camera},${s.speed}`);});
+    const a=document.createElement('a');
+    a.href='data:text/csv;charset=utf-8,'+encodeURIComponent(csv.join('\n'));
+    a.download='plate_search_results.csv';a.click();
+    toast.success(`Exported ${sel.length} plates`);
+  }
+
+  const gridCols={2:'grid-cols-2',3:'grid-cols-2 lg:grid-cols-3',4:'grid-cols-2 lg:grid-cols-4'};
+
+  return(
+    <div className="min-h-screen" style={{background:'radial-gradient(ellipse at top,#0a1628 0%,#060b14 60%)'}}>
+      <Toasts/>
+
+      {/* Header */}
+      <header className="sticky top-0 z-50 border-b" style={{background:'rgba(6,11,20,0.9)',backdropFilter:'blur(20px)',borderColor:'rgba(59,130,246,0.1)'}}>
+        <div className="max-w-7xl mx-auto px-5 py-3 flex items-center justify-between gap-4">
+          <div className="flex items-center gap-3">
+            <a href="../Traffic Monitoring Dashboard.html"
+              className="flex items-center gap-1.5 text-slate-500 hover:text-white transition-colors text-sm">
+              <Ic n="back" size={16}/> Dashboard
+            </a>
+            <span className="text-slate-700">/</span>
+            <div className="flex items-center gap-2">
+              <div className="p-1.5 rounded-lg" style={{background:'linear-gradient(135deg,#1d4ed8,#7c3aed)'}}>
+                <Ic n="search" size={14} cls="text-white"/>
+              </div>
+              <span className="font-bold text-white">Plate Search</span>
+            </div>
+          </div>
+          <div className="flex items-center gap-2 text-xs text-slate-600">
+            <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse"/>
+            {DB.length} plates in database
+          </div>
+        </div>
+      </header>
+
+      <main className="max-w-7xl mx-auto px-5 py-8">
+
+        {/* Hero Search */}
+        {!searched&&(
+          <div className="text-center mb-10 fade-up">
+            <h1 className="text-3xl font-extrabold mb-2" style={{background:'linear-gradient(135deg,#60a5fa,#34d399,#a78bfa)',WebkitBackgroundClip:'text',WebkitTextFillColor:'transparent',backgroundClip:'text'}}>
+              License Plate Intelligence
+            </h1>
+            <p className="text-slate-500 text-sm">Search, analyze and track vehicles across your entire camera network</p>
+          </div>
+        )}
+
+        {/* Search bar */}
+        <div className="mb-4">
+          <SearchBar onSearch={doSearch} recentSearches={recentSearches} onAddRecent={addRecent}/>
+        </div>
+
+        {/* Filters */}
+        {tweaks.showFilters&&<FiltersBar filters={filters} onChange={handleFilterChange}/>}
+
+        {/* Results */}
+        {!searched&&<EmptyState onSearch={doSearch}/>}
+
+        {searched&&(
+          <div className="mt-6">
+            {/* Results toolbar */}
+            {results.length>0&&(
+              <div className="flex items-center justify-between gap-3 mb-4 fade-up">
+                <div className="flex items-center gap-3">
+                  <span className="text-sm text-slate-400">{results.length} result{results.length!==1?'s':''} for <span className="font-mono text-blue-400 font-semibold">"{query}"</span></span>
+                  {selected.size>0&&(
+                    <span className="px-2 py-0.5 rounded-full bg-blue-500/20 text-blue-400 text-xs">{selected.size} selected</span>
+                  )}
+                </div>
+                <div className="flex items-center gap-2">
+                  {selected.size===0?(
+                    <button onClick={selectAll} className="text-xs text-slate-500 hover:text-slate-300 transition-colors">Select all</button>
+                  ):(
+                    <>
+                      <button onClick={clearSel} className="text-xs text-slate-500 hover:text-slate-300 transition-colors">Clear</button>
+                      <button onClick={exportSelected}
+                        className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs bg-emerald-500/15 text-emerald-400 hover:bg-emerald-500/25 transition-colors">
+                        <Ic n="download" size={12}/> Export {selected.size}
+                      </button>
+                    </>
+                  )}
+                </div>
+              </div>
+            )}
+
+            {loading?(
+              <div className={`grid ${gridCols[tweaks.cardColumns]||'grid-cols-3'} gap-4`}>
+                {Array.from({length:6}).map((_,i)=><div key={i} className="skeleton rounded-2xl h-52"/>)}
+              </div>
+            ):results.length===0?(
+              <div className="flex flex-col items-center justify-center py-20 fade-up">
+                <div className="p-5 rounded-2xl bg-white/3 mb-4"><Ic n="search" size={40} cls="text-slate-700"/></div>
+                <p className="font-semibold text-slate-400 mb-1">No results found</p>
+                <p className="text-sm text-slate-600">Try adjusting your search or filters</p>
+              </div>
+            ):(
+              <div className={`grid ${gridCols[tweaks.cardColumns]||'grid-cols-3'} gap-4`}>
+                {results.map(p=>(
+                  <ResultCard key={p.id} plate={p}
+                    selected={selected.has(p.id)}
+                    onSelect={()=>toggleSelect(p.id)}
+                    onClick={()=>setActivePlate(p)}/>
+                ))}
+              </div>
+            )}
+
+            {/* Detail panel */}
+            {activePlate&&(
+              <div className="mt-8">
+                <PlateDetailPanel
+                  plate={activePlate}
+                  onClose={()=>setActivePlate(null)}
+                  onSelectSimilar={p=>{setActivePlate(p);toast.info(`Switched to ${p.text}`);}}
+                />
+              </div>
+            )}
+          </div>
+        )}
+      </main>
+
+      <TweaksPanel>
+        <TweakSection label="Search">
+          <TweakToggle id="showFilters" label="Show Filters Bar"/>
+        </TweakSection>
+        <TweakSection label="Layout">
+          <TweakSlider id="cardColumns" label="Result Columns" min={2} max={4} step={1}/>
+        </TweakSection>
+        <TweakSection label="Style">
+          <TweakColor id="accentColor" label="Accent Color"/>
+        </TweakSection>
+      </TweaksPanel>
+    </div>
+  );
+}
+
+ReactDOM.createRoot(document.getElementById('root')).render(<App/>);
+</script>
+</body>
+</html>
