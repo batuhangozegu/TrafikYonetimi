@@ -20,7 +20,7 @@ public interface DetectionRepository extends JpaRepository<Detection, Long> {
  
     List<Detection> findBySpeedKmhGreaterThan(Double speedLimit);
     
-    @Query("SELECT COUNT(d) FROM DETECTİON d WHERE d.videoId = :videoID")
+    @Query("SELECT COUNT(d) FROM Detection d WHERE d.videoId = :videoID")
     Long countByVideoId(@Param("videoId") String videoId);
     
     @Query("SELECT AVG(d.speedKmh) FROM Detection d WHERE d.videoId = :videoId AND d.speedKmh IS NOT NULL")
