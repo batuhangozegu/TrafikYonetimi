@@ -14,6 +14,9 @@ public interface DetectionRepository extends JpaRepository<Detection, Long> {
 	
 	List<Detection> findByVideoId(String videoId);
 	
+	@org.springframework.transaction.annotation.Transactional
+	void deleteByVideoId(String videoId);
+	
 	List<Detection>findByPlateNumberContaining(String plateNumber);
 	
 	List<Detection> findByVehicleType(String vehicleType);

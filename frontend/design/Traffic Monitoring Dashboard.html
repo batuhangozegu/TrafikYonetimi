@@ -122,6 +122,7 @@
 <body>
 <div id="root"></div>
 <script type="text/babel">
+const API_URL = 'http://localhost:8080/api';
 const { useState, useEffect, useCallback, useRef, useMemo } = React;
 
 // ─── Mock data ─────────────────────────────────────────────────────────────────
@@ -724,8 +725,23 @@ function App() {
 
   // Simulate initial data load
   useEffect(() => {
-    setTimeout(() => { setVideos(genVideos(18)); setLoading(false); }, 1200);
-  }, []);
+  fetchVideos();
+}, []);
+
+async function fetchVideos() {
+  try {
+    setLoading(true);
+    const res = await fetch(`${API_URL}/videos`);
+    const data = await res.json();
+    setVideos(data);
+  } catch (e) {
+    // API çalışmıyorsa mock data kullan
+    setVideos(genVideos(18));
+    toast.info('API bağlantısı yok, demo mod');
+  } finally {
+    setLoading(false);
+  }
+}
 
   // Live processing simulation
   useEffect(() => {
@@ -742,30 +758,91 @@ function App() {
     return () => clearInterval(t);
   }, []);
 
-  function handleRefresh() {
-    setRefreshing(true);
-    setTimeout(() => {
-      setVideos(genVideos(18));
-      setRefreshing(false);
-      toast.success('Data refreshed');
-    }, 1200);
+  async function handleRefresh() {
+  setRefreshing(true);
+  try {
+    const res = await fetch(`${API_URL}/videos`);
+    const data = await res.json();
+    setVideos(data);
+    toast.success('Data refreshed');
+  } catch (e) {
+    setVideos(genVideos(18));
+    toast.info('API bağlantısı yok, demo mod');
+  } finally {
+    setRefreshing(false);
   }
+}
 
-  function handleUpload(file) {
-    const newVid = {
-      id: Date.now(),
-      name: file.name,
-      camera: randIn(CAMERAS),
-      status: 'UPLOADED',
-      size: file.size,
-      duration: randInt(30,300),
-      detections: 0,
-      uploadedAt: new Date(),
-      progress: null,
+  async function handleUpload(file) {
+    const tempVid = {
+        id: Date.now(),
+        name: file.name,
+        camera: randIn(CAMERAS),
+        status: 'PROCESSING',
+        size: file.size,
+        duration: randInt(30, 300),
+        detections: 0,
+        uploadedAt: new Date(),
+        progress: 0,
     };
-    setVideos(v => [newVid, ...v]);
-  }
+    setVideos(v => [tempVid, ...v]);
 
+    try {
+        const formData = new FormData();
+        formData.append('file', file);
+
+        // Spring Boot'a gönder
+        const res = await fetch(`${API_URL}/videos/upload`, {
+            method: 'POST',
+            body: formData
+        });
+
+        const data = await res.json();
+        const videoId = data.videoId;
+
+        toast.info(`Video işleniyor...`);
+
+        // Status takip et
+        const interval = setInterval(async () => {
+            try {
+                const statusRes = await fetch(
+                    `${API_URL}/videos/${videoId}/job-status`
+                );
+                const statusData = await statusRes.json();
+
+                setVideos(v => v.map(vid => {
+                    if (vid.id === tempVid.id) {
+                        return {
+                            ...vid,
+                            progress: statusData.progress || 0,
+                            detections: statusData.total_vehicles || 0,
+                            status: statusData.status === 'completed' ? 'COMPLETED' :
+                                    statusData.status === 'error' ? 'FAILED' : 'PROCESSING'
+                        };
+                    }
+                    return vid;
+                }));
+
+                if (statusData.status === 'completed') {
+                    clearInterval(interval);
+                    toast.success(`✅ Tamamlandı! ${statusData.total_vehicles} araç, ${statusData.total_plates} plaka`);
+                } else if (statusData.status === 'error') {
+                    clearInterval(interval);
+                    toast.error('İşlem başarısız!');
+                }
+
+            } catch (e) {
+                clearInterval(interval);
+            }
+        }, 3000);
+
+    } catch (e) {
+        toast.error('Video gönderilemedi!');
+        setVideos(v => v.map(vid =>
+            vid.id === tempVid.id ? {...vid, status: 'FAILED'} : vid
+        ));
+    }
+}
   function handleDelete(id) {
     setVideos(v => v.filter(x => x.id !== id));
   }

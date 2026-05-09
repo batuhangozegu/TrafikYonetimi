@@ -15,7 +15,7 @@ class VehicleDetector:
         7: 'truck'
     }
     
-    def __init__(self, model_path: str = "yolov8m.pt", conf_threshold: float = 0.3, iou_threshold: float = 0.45):
+    def __init__(self, model_path: str = "yolov8m.pt", conf_threshold: float = 0.3, iou_threshold: float = 0.03):
         print(f"🔄 YOLO modeli yükleniyor: {model_path}")
         
         self.model = YOLO(model_path)

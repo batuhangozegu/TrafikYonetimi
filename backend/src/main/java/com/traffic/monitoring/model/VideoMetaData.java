@@ -63,6 +63,10 @@ public class VideoMetaData {
         uploadDate = LocalDateTime.now();
         status = ProcessingStatus.UPLOADED;
     }
+
+    private String jobId;
+    private Integer totalVehicles;
+    private Integer totalPlates;
     
     public enum ProcessingStatus {
         UPLOADED,
