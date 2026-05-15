@@ -2,11 +2,8 @@ import sys
 import os
 import pytest
 
-# Üst klasörü yola ekliyoruz
 sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), '..')))
 
-# Senin klasör yapına göre doğru yol: python-processor.app
-# Çünkü traffic_logic fonksiyonu muhtemelen app.py veya main.py içinde
 try:
     from python_processor.app import calculate_green_light_time
 except ImportError:
